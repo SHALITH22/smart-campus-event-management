@@ -50,6 +50,23 @@ Remove the three `ADMIN_*` values afterward. The script hashes the password with
 
 ### Enable email invitations
 
+#### Gmail
+
+Enable the Gmail API, create a Google OAuth web client, and authorize the sender's Gmail account with the `https://www.googleapis.com/auth/gmail.send` scope. Use the refresh token from that authorization. Add these settings to the existing, ignored `backend/.env` for local use or to the Railway API service variables for deployment.
+
+```dotenv
+STAFF_EMAIL_PROVIDER=gmail
+GMAIL_SENDER_EMAIL=your-sender@gmail.com
+GMAIL_CLIENT_ID=your-oauth-client-id
+GMAIL_CLIENT_SECRET=your-oauth-client-secret
+GMAIL_REFRESH_TOKEN=your-oauth-refresh-token
+APP_FRONTEND_URL=http://127.0.0.1:5173
+```
+
+Use the same Gmail address that authorized send access. Keep the client secret and refresh token on the backend. Use the public HTTPS frontend URL when invitees will open links on another device. Restart the backend and use **Resend invite** on the pending staff account. External Google OAuth apps in Testing mode issue Gmail refresh tokens that expire after seven days.
+
+#### Resend
+
 1. In Resend, create a **Sending access** API key. For a local inbox test, use `onboarding@resend.dev` and invite your Resend account's own email address. For real invitations, add a sending domain in Resend and publish the DNS records it provides. Use an address on the verified domain as the sender. Disable click tracking on the sending domain for account links.
 2. Add the settings below to the existing, ignored `backend/.env`. For deployment, add the same variables to the Railway API service. Use the verified sender and the public Vercel frontend URL in production.
 
@@ -90,7 +107,7 @@ The organizer saves and submits a draft. The coordinator reviews it in **Review 
 
 Protected requests use `Authorization: Bearer TOKEN`. Lists support `search`, `category`, and `date=YYYY-MM-DD`. Event responses use SQL field names such as `event_date`; input uses camelCase such as `eventDate`. PUT accepts partial event updates. IDs and creators come from the route/JWT, not submitted ownership fields.
 
-Responses include `success` and resource responses include `data`. Login and legacy password setup return `token` and safe `user` fields. The emailed link expires after 24 hours and is consumed when staff save their password. The Admin's staff list shows whether Resend accepted the send request. Actual delivery can be checked in the Resend dashboard.
+Responses include `success` and resource responses include `data`. Login and legacy password setup return `token` and safe `user` fields. The emailed link expires after 24 hours and is consumed when staff save their password. The Admin's staff list shows whether the mail provider accepted the send request.
 
 A same-day event is upcoming until `start_time`; without a start time it stays upcoming through that date. A deadline equal to the database clock is closed. `capacity: null` means unlimited and `capacity: 0` means no seats. Registration transactions lock the event row to enforce capacity under concurrent requests. Deleting an event cascades its registrations.
 

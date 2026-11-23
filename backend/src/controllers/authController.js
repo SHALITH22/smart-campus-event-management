@@ -57,7 +57,8 @@ async function sendStaffLink(res, prepare, status) {
   const user = await prepare(tokenHash);
   const failure = await inviteEmail.send(config, user, token, randomUUID());
   const staff = await invitations.recordDelivery(user.id, tokenHash, failure ? "failed" : "sent");
-  const message = failure ? `Staff access saved. ${failure}` : "Staff password setup email accepted by Resend.";
+  const providerName = config.provider === "gmail" ? "Gmail" : "Resend";
+  const message = failure ? `Staff access saved. ${failure}` : `Staff password setup email accepted by ${providerName}.`;
   res.set("Cache-Control", "no-store").status(status).json({ success: true, message, data: users.safe(staff) });
 }
 

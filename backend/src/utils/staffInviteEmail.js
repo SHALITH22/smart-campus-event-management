@@ -1,4 +1,5 @@
 const { fail } = require("./validation");
+const { isMailbox, sendGmail } = require("./gmailInviteEmail");
 
 function deliveryFailure(status, details) {
   if (status === 401) return "Resend rejected the API key. Check the backend key and restart the API.";
@@ -13,23 +14,42 @@ function deliveryFailure(status, details) {
 }
 
 function configuration() {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  const from = process.env.STAFF_INVITE_FROM?.trim();
+  const provider = process.env.STAFF_EMAIL_PROVIDER?.trim() || "resend";
+  if (provider !== "gmail" && provider !== "resend") {
+    fail("Set STAFF_EMAIL_PROVIDER to gmail or resend in the backend environment.", 503);
+  }
   const frontend = URL.parse(process.env.APP_FRONTEND_URL ?? "");
   const local = frontend?.protocol === "http:" && ["localhost", "127.0.0.1"].includes(frontend.hostname);
   const invalidSettings = [];
-  if (!apiKey || apiKey === "your_sending_key") invalidSettings.push("RESEND_API_KEY");
-  if (!from) invalidSettings.push("STAFF_INVITE_FROM");
+  let settings;
+  if (provider === "gmail") {
+    const from = process.env.GMAIL_SENDER_EMAIL?.trim();
+    const clientId = process.env.GMAIL_CLIENT_ID?.trim();
+    const clientSecret = process.env.GMAIL_CLIENT_SECRET?.trim();
+    const refreshToken = process.env.GMAIL_REFRESH_TOKEN?.trim();
+    if (!isMailbox(from)) invalidSettings.push("GMAIL_SENDER_EMAIL");
+    if (!clientId) invalidSettings.push("GMAIL_CLIENT_ID");
+    if (!clientSecret) invalidSettings.push("GMAIL_CLIENT_SECRET");
+    if (!refreshToken) invalidSettings.push("GMAIL_REFRESH_TOKEN");
+    settings = { from, clientId, clientSecret, refreshToken };
+  } else {
+    const apiKey = process.env.RESEND_API_KEY?.trim();
+    const from = process.env.STAFF_INVITE_FROM?.trim();
+    if (!apiKey || apiKey === "your_sending_key") invalidSettings.push("RESEND_API_KEY");
+    if (!from) invalidSettings.push("STAFF_INVITE_FROM");
+    settings = { apiKey, from };
+  }
   if (!frontend || frontend.username || frontend.password || (frontend.protocol !== "https:" && !local)) {
     invalidSettings.push("APP_FRONTEND_URL");
   }
   if (invalidSettings.length) {
     fail(`Staff email setup needs ${invalidSettings.join(", ")} in the backend environment. Restart the API after updating it.`, 503);
   }
-  return { apiKey, from, frontend };
+  return { provider, frontend, ...settings };
 }
 
-async function send({ apiKey, from, frontend }, user, token, requestId) {
+async function send(config, user, token, requestId) {
+  const { from, frontend, apiKey, provider } = config;
   const link = new URL(frontend);
   link.search = "";
   link.hash = "staff-invite=" + token;
@@ -45,6 +65,7 @@ This link expires in 24 hours and can be used once. After saving your password, 
   const href = link.href.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
   const html = `<p>${subject}</p><p><a href="${href}">${action}</a></p>
 <p>This link expires in 24 hours and can be used once. After saving your password, sign in to DBIT Campus.</p>`;
+  if (provider === "gmail") return sendGmail(config, { from, to: user.email, subject, text, html }, requestId);
   try {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
