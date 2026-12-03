@@ -63,7 +63,14 @@ GMAIL_REFRESH_TOKEN=your-oauth-refresh-token
 APP_FRONTEND_URL=http://127.0.0.1:5173
 ```
 
-Use the same Gmail address that authorized send access. Keep the client secret and refresh token on the backend. Use the public HTTPS frontend URL when invitees will open links on another device. Restart the backend and use **Resend invite** on the pending staff account. External Google OAuth apps in Testing mode issue Gmail refresh tokens that expire after seven days.
+Use the same Gmail address that authorized send access. Keep the client secret and refresh token on the backend. Use the public HTTPS frontend URL when invitees will open links on another device.
+
+**Reconnect Gmail after an authorization failure**
+
+1. Open the existing web application OAuth client in Google Cloud. Add `https://developers.google.com/oauthplayground` to its authorized redirect URIs if it is missing. If the app is External and its publishing status is Testing, Google expires Gmail refresh tokens after seven days. For ongoing use, move the OAuth app to In production before generating the replacement token, following Google's verification requirements. [Google OAuth token expiration](https://developers.google.com/identity/protocols/oauth2#expiration)
+2. Open the Playground settings. Select **Use your own OAuth credentials** and enter the backend's OAuth client ID and secret. Keep **Access type** set to **Offline** and **Force prompt** set to **Consent Screen**. Authorize `https://www.googleapis.com/auth/gmail.send` using the account configured as `GMAIL_SENDER_EMAIL`. Click **Exchange authorization code for tokens**. [Google OAuth 2.0 Playground](https://developers.google.com/oauthplayground/)
+3. Replace `GMAIL_REFRESH_TOKEN` in the ignored `backend/.env` for local use, or in the Railway API service variables for production. To check the local configuration without sending email, run `npm --prefix backend run gmail:check` from the project root.
+4. Restart the backend or redeploy the Railway API. On **Staff access**, select **Resend invite** on the existing staff account.
 
 #### Resend
 

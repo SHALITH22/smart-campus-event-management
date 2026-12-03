@@ -10,6 +10,7 @@
     "check": "node scripts/checkSyntax.js",
     "test": "node --test",
     "db:check": "node src/scripts/check-db.js",
+    "gmail:check": "node scripts/checkGmailAuthorization.js",
     "admin:create": "node scripts/createAdmin.js",
     "db:setup": "node scripts/setupDatabase.js",
     "db:migrate:workflow": "node scripts/migrateWorkflow.js",

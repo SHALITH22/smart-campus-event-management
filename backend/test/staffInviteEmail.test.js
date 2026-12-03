@@ -44,7 +44,18 @@ test("Expired Gmail authorization reports the problem without attempting deliver
   );
   const failure = await mail.send(config, invitee, "one-time-link-token", "request-id");
   assert.match(failure, /authorization expired or was revoked/);
+  assert.match(failure, /GMAIL_REFRESH_TOKEN/);
   assert.doesNotMatch(failure, /private provider details/);
+  assert.equal(send.mock.callCount(), 1);
+});
+
+test("Gmail reports a missing send scope without attempting delivery", async t => {
+  const send = t.mock.method(globalThis, "fetch", async () => Response.json({
+    access_token: "example-access-token",
+    scope: "https://www.googleapis.com/auth/gmail.readonly"
+  }));
+  const failure = await mail.send(config, invitee, "one-time-link-token", "request-id");
+  assert.match(failure, /sending permission is missing/);
   assert.equal(send.mock.callCount(), 1);
 });
 

@@ -28,12 +28,17 @@ function encodeMessage({ from, to, subject, text, html }, requestId) {
   return Buffer.from(lines.join("\r\n"), "utf8").toString("base64url");
 }
 
-async function sendGmail({ clientId, clientSecret, refreshToken }, message, requestId) {
-  if (!isMailbox(message.to)) return "Check that the staff email is a valid address.";
-  const raw = encodeMessage(message, requestId);
-  const signal = AbortSignal.timeout(10000);
+const sendScopes = [
+  "https://www.googleapis.com/auth/gmail.send",
+  "https://www.googleapis.com/auth/gmail.compose",
+  "https://www.googleapis.com/auth/gmail.modify",
+  "https://mail.google.com/"
+];
+
+async function refreshGmailAccess({ clientId, clientSecret, refreshToken }, signal) {
+  let tokenResponse;
   try {
-    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+    tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
       body: new URLSearchParams({
         client_id: clientId,
@@ -43,21 +48,40 @@ async function sendGmail({ clientId, clientSecret, refreshToken }, message, requ
       }),
       signal
     });
-    const authorization = await tokenResponse.json().catch(() => ({}));
-    if (!tokenResponse.ok || !authorization?.access_token) {
-      console.warn("Gmail token exchange failed with HTTP status", tokenResponse.status);
-      if (authorization?.error === "invalid_grant") {
-        return "Gmail authorization expired or was revoked. Authorize the sender again and replace the backend refresh token.";
-      }
-      if (authorization?.error === "invalid_client") {
-        return "Google rejected the Gmail OAuth client. Check the backend client ID and client secret.";
-      }
-      return "Google could not authorize Gmail sending. Check the sender authorization and try again.";
+  } catch {
+    return { error: "The API could not reach Google's OAuth endpoint. Check the backend connection and try again." };
+  }
+  const authorization = await tokenResponse.json().catch(() => ({}));
+  if (!tokenResponse.ok || !authorization?.access_token) {
+    console.warn("Gmail token exchange failed with HTTP status", tokenResponse.status);
+    if (authorization?.error === "invalid_grant") {
+      return { error: "Gmail authorization expired or was revoked. Reauthorize the sender, update GMAIL_REFRESH_TOKEN, then retry the invite." };
     }
+    if (authorization?.error === "invalid_client") {
+      return { error: "Google rejected the Gmail OAuth client. Check the backend client ID and client secret." };
+    }
+    return { error: "Google could not authorize Gmail sending. Check the sender authorization and try again." };
+  }
+  if (typeof authorization.scope === "string") {
+    const scopes = authorization.scope.split(/\s+/);
+    if (!sendScopes.some(scope => scopes.includes(scope))) {
+      return { error: "Gmail sending permission is missing. Reauthorize the sender with the gmail.send scope." };
+    }
+  }
+  return { accessToken: authorization.access_token };
+}
+
+async function sendGmail(config, message, requestId) {
+  if (!isMailbox(message.to)) return "Check that the staff email is a valid address.";
+  const raw = encodeMessage(message, requestId);
+  const signal = AbortSignal.timeout(10000);
+  const authorization = await refreshGmailAccess(config, signal);
+  if (authorization.error) return authorization.error;
+  try {
     const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${authorization.access_token}`,
+        Authorization: `Bearer ${authorization.accessToken}`,
         "Content-Type": "application/json"
       },
       body: JSON.stringify({ raw }),
@@ -89,4 +113,4 @@ async function sendGmail({ clientId, clientSecret, refreshToken }, message, requ
   }
 }
 
-module.exports = { isMailbox, sendGmail };
+module.exports = { isMailbox, refreshGmailAccess, sendGmail };
