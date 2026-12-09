@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, cleanTitle, dateLabel, eventStatus, isUpcoming, palette, readSession, roleLabels, saveSession, timeLabel } from './lib/api'
-import type { CampusEvent, EventInput, Result, ReviewDecision, Session } from './lib/api'
+import type { CampusEvent, EventFeedback, EventInput, Result, ReviewDecision, Session } from './lib/api'
 import AuthPage from './components/AuthPage'
 import EventCard from './components/EventCard'
 import EventDetails from './components/EventDetails'
@@ -108,8 +108,20 @@ function App() {
     return () => window.clearTimeout(timeout)
   }, [notice])
   async function openEvent(event: CampusEvent) {
-    try { const result = await api<Result<CampusEvent>>(`/events/${event.id}`, { token }); setSelected(result.data) }
-    catch (error) { notify(error instanceof Error ? error.message : 'Could not load the event.', true) }
+    try {
+      if (view === 'mine') {
+        const { data } = await api<Result<CampusEvent[]>>('/registrations/my', { token })
+        setMine(data)
+        const registration = data.find(item => item.id === event.id)
+        if (!registration) throw new Error('This registration is no longer active.')
+        setSelected(registration)
+        return
+      }
+      const result = await api<Result<CampusEvent>>(`/events/${event.id}`, { token })
+      setSelected(result.data)
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not load the event.', true)
+    }
   }
   async function register() {
     if (!selected || !token) return
@@ -118,6 +130,9 @@ function App() {
       { ...selected, registration_id: result.data.id }].sort((a, b) =>
       `${a.event_date} ${a.start_time ?? ''}`.localeCompare(`${b.event_date} ${b.start_time ?? ''}`) || a.id - b.id))
     notify('You’re in! Your next campus moment is on the calendar.')
+  }
+  function recordFeedback(eventId: number, feedback: EventFeedback) {
+    setMine(previous => previous.map(event => event.id === eventId ? { ...event, feedback } : event))
   }
   async function saveEvent(input: EventInput) {
     if (!token || !editor) return
@@ -263,11 +278,11 @@ function App() {
               <td><button className="button secondary" onClick={() => openEvent(event)}>{view === 'review' ? 'Review' : 'View details'}</button></td>
             </tr>)}</tbody>
           </table></div>
-          : <div className="event-grid">{visible.map(event => <EventCard key={event.id} event={event} registered={registeredIds.has(event.id)} onOpen={openEvent}/>)}</div>}
+          : <div className="event-grid">{visible.map(event => <EventCard key={event.id} event={event} registered={registeredIds.has(event.id)} showAttendance={view === 'mine'} onOpen={openEvent}/>)}</div>}
       </section>}<footer className="workspace-footer"><span>Small moments. Big campus energy.</span><span>DBIT CAMPUS LIFE <span>↗</span></span></footer>
       </main>
     </div>
-    {selected ? <Modal title="A CAMPUS MOMENT" onClose={() => setSelected(null)} wide><EventDetails key={selected.id} event={selected} session={session} registered={registeredIds.has(selected.id)} onRegister={register} onWorkflow={updateWorkflow} onEdit={() => { setEditor(selected); setSelected(null) }} onDelete={() => { setDeleting(selected); setSelected(null) }}/></Modal> : null}
+    {selected ? <Modal title="A CAMPUS MOMENT" onClose={() => setSelected(null)} wide><EventDetails key={selected.id} event={selected} session={session} registration={mine.find(event => event.id === selected.id)} onRegister={register} onWorkflow={updateWorkflow} onFeedback={feedback => recordFeedback(selected.id, feedback)} onEdit={() => { setEditor(selected); setSelected(null) }} onDelete={() => { setDeleting(selected); setSelected(null) }}/></Modal> : null}
     {editor ? <Modal title={editor === 'new' ? 'NEW ON CAMPUS' : 'THE FINISHING TOUCHES'} onClose={() => setEditor(null)} wide><EventForm event={editor === 'new' ? undefined : editor} department={organizer ? session.user.department : undefined} onSave={saveEvent} onCancel={() => setEditor(null)}/></Modal> : null}
     {deleting ? <Modal title="DELETE EVENT" onClose={() => { if (!deleteBusy) setDeleting(null) }}><div className="delete-dialog"><span className="empty-icon"><Icon name="trash" size={28}/></span><h2>Take it off the calendar?</h2><p><b>{cleanTitle(deleting)}</b> and all its registrations will be permanently removed.</p><div className="form-actions"><button className="button secondary" disabled={deleteBusy} onClick={() => setDeleting(null)}>Keep event</button><button className="button danger" disabled={deleteBusy} onClick={deleteEvent}>{deleteBusy ? 'Deleting…' : 'Yes, delete event'}</button></div></div></Modal> : null}
     {noticeElement}

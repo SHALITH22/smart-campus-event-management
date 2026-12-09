@@ -1,6 +1,9 @@
 export type UserRole = 'student' | 'organizer' | 'coordinator' | 'admin'
 export type User = { id: number; studentId: string | null; name: string; email: string; role: UserRole; department?: string | null; academicYear?: number | null; status?: 'active' | 'suspended'; staffVerified?: boolean; mustChangePassword?: boolean; invitationStatus?: 'pending' | 'sent' | 'failed' | 'expired' | null }
 export type ReviewDecision = 'approved' | 'rejected' | 'revision_requested'
+export type AttendanceStatus = 'pending' | 'present' | 'absent'
+export const attendanceLabels: Record<AttendanceStatus, string> = { pending: 'Not checked in', present: 'Checked in', absent: 'Absent' }
+export type EventFeedback = { rating: number; comments: string | null }
 export const roleLabels: Record<UserRole, string> = { student: 'Student', organizer: 'Event Organizer', coordinator: 'Department Coordinator', admin: 'Administrator' }
 export type Session = { token: string; user: User }
 export type CampusEvent = { 
@@ -22,9 +25,11 @@ export type CampusEvent = {
   created_by: number | null;
   registered_at?: string; 
   registration_id?: number;
-  attendance_status?: 'pending' | 'present' | 'absent';
+  attendance_status?: AttendanceStatus;
+  feedback_open?: boolean;
+  feedback?: EventFeedback | null;
 }
-export type Attendee = { registration_id: number; student_user_id: number; student_id: string; name: string; email: string; registered_at: string; attendance_status?: string }
+export type Attendee = { registration_id: number; student_user_id: number; student_id: string; name: string; email: string; registered_at: string; attendance_status: AttendanceStatus }
 export type Result<T> = { success: boolean; message: string; data: T }
 export type EventInput = { title: string; description: string; category: string; location: string; eventDate: string; startTime: string | null; endTime: string | null; registrationDeadline: string | null; capacity: number | null; department?: string | null; targetYear?: number | null }
 

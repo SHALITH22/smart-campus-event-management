@@ -1,21 +1,24 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { Attendee, CampusEvent, Result, ReviewDecision, Session } from '../lib/api'
-import { api, cleanTitle, dateLabel, editableProposal, eventStatus, registrationClosed, timeLabel } from '../lib/api'
+import type { CampusEvent, EventFeedback, ReviewDecision, Session } from '../lib/api'
+import { api, attendanceLabels, cleanTitle, dateLabel, editableProposal, eventStatus, registrationClosed, timeLabel } from '../lib/api'
+import EventAttendance from './EventAttendance'
 import { EventPoster } from './EventCard'
+import EventFeedbackForm from './EventFeedbackForm'
 import Icon from './Icon'
 
 type Props = {
   event: CampusEvent
   session: Session
-  registered: boolean
+  registration?: CampusEvent
   onRegister: () => Promise<void>
   onEdit: () => void
   onDelete: () => void
   onWorkflow: (decision?: ReviewDecision, reason?: string) => Promise<void>
+  onFeedback: (feedback: EventFeedback) => void
 }
 
-export default function EventDetails({ event, session, registered, onRegister, onEdit, onDelete, onWorkflow }: Props) {
+export default function EventDetails({ event, session, registration, onRegister, onEdit, onDelete, onWorkflow, onFeedback }: Props) {
   const { token, user } = session
   const admin = user.role === 'admin'
   const owned = user.role === 'organizer' && user.id === event.created_by && user.department?.toLowerCase() === event.department?.toLowerCase()
@@ -23,29 +26,14 @@ export default function EventDetails({ event, session, registered, onRegister, o
   const canSubmit = owned && editableProposal(event)
   const canEdit = canSubmit || (admin && published && !event.approved_by)
   const canReview = user.role === 'coordinator' && event.status === 'pending_approval' && event.created_by !== user.id
-  const showRoster = admin || (owned && published)
-  const [attendees, setAttendees] = useState<Attendee[]>([])
-  const [loading, setLoading] = useState(showRoster)
-  const [rosterError, setRosterError] = useState('')
+  const showRoster = admin || (owned && (published || event.status === 'completed'))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
   const [decision, setDecision] = useState<ReviewDecision | ''>('')
   const requiresReason = decision === 'revision_requested' || decision === 'rejected'
   const closed = registrationClosed(event)
-
-  useEffect(() => {
-    if (!showRoster) return
-    const controller = new AbortController()
-    api<Result<Attendee[]>>(`/registrations/event/${event.id}`, { token, signal: controller.signal }).then(result => {
-      if (!controller.signal.aborted) setAttendees(result.data)
-    }).catch(error => {
-      if (!controller.signal.aborted) setRosterError(error.message)
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoading(false)
-    })
-    return () => controller.abort()
-  }, [event.id, token, showRoster])
+  const registered = Boolean(registration)
 
   useEffect(() => {
     if (!canReview || !event.location || !event.start_time || !event.end_time) return
@@ -93,7 +81,11 @@ export default function EventDetails({ event, session, registered, onRegister, o
         {busy ? 'Reserving your place…' : registered ? 'You’re on the list' : closed ? 'Registration closed' : event.capacity === 0 ? 'No places available' : 'Count me in'}<Icon name={registered ? 'check' : 'arrow'}/>
       </button>
       <p>{registered ? 'Find this event in My events. See you there!' : 'Your place is confirmed as soon as you register.'}</p>
+      {registration ? <p className="attendance-status">Attendance · {attendanceLabels[registration.attendance_status ?? 'pending']}</p> : null}
     </div> : null}
+    {registration?.attendance_status === 'present' && registration.feedback_open ? <EventFeedbackForm
+      eventId={event.id} token={token} feedback={registration.feedback ?? null} onSaved={onFeedback}
+    /> : null}
     {canSubmit || canEdit || admin ? <div className="admin-detail-actions">
       {canSubmit ? <button className="button primary" disabled={busy} onClick={() => run(() => onWorkflow())}>{busy ? 'Submitting…' : 'Submit for review'}</button> : null}
       {canEdit ? <button className="button secondary" disabled={busy} onClick={onEdit}><Icon name="edit" size={17}/> Edit {canSubmit ? 'proposal' : 'event'}</button> : null}
@@ -113,12 +105,6 @@ export default function EventDetails({ event, session, registered, onRegister, o
       </div>
       <button className="button primary" disabled={busy}>{busy ? 'Saving…' : 'Save decision'}</button>
     </form> : null}
-    {showRoster ? <div className="attendees">
-      <div className="section-heading"><h3>On the guest list</h3>{!loading && !rosterError ? <span className="count-chip">{attendees.length} students</span> : null}</div>
-      {loading ? <p className="muted">Loading registrations…</p> : rosterError ? <p className="form-error" role="alert">{rosterError}</p>
-        : attendees.length ? <div className="attendee-list">{attendees.map(student => <div className="attendee" key={student.registration_id}>
-          <span className="avatar">{student.name.slice(0, 1)}</span><div><b>{student.name}</b><small>{student.student_id} · {student.email}</small></div><span>{dateLabel(student.registered_at)}</span>
-        </div>)}</div> : <p className="muted">No registrations yet.</p>}
-    </div> : null}
+    {showRoster ? <EventAttendance event={event} token={token}/> : null}
   </div></div>
 }

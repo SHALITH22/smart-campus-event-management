@@ -2280,6 +2280,7 @@ textarea {
 .attendee {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 11px;
   padding: 13px 0;
   border-top: 1px solid var(--line);
@@ -2287,6 +2288,10 @@ textarea {
 
 .attendee > div {
   min-width: 0;
+}
+
+.attendee > div:first-of-type {
+  flex: 1 1 150px;
 }
 
 .attendee b {
@@ -2302,11 +2307,59 @@ textarea {
   overflow-wrap: anywhere;
 }
 
-.attendee > span:last-child {
-  margin-left: auto;
+.attendee-date {
   font-size: 10px;
   color: var(--muted);
   white-space: nowrap;
+}
+
+.attendance-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.event-report {
+  margin-top: 18px;
+}
+
+.event-report-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 108px), 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.event-report-metrics > div {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--input-bg);
+}
+
+.event-report-metrics dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.event-report-metrics dd {
+  margin: 2px 0 0;
+  font-weight: 700;
+}
+
+.event-feedback-comments {
+  list-style: none;
+  padding: 0;
+}
+
+.event-feedback-comments li {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.event-feedback-comments p {
+  white-space: pre-wrap;
 }
 
 .event-form {
@@ -3367,7 +3420,7 @@ textarea {
     align-items: flex-start;
   }
 
-  .attendee > span:last-child {
+  .attendee-date {
     display: none;
   }
 

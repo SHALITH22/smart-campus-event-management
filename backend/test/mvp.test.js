@@ -205,7 +205,7 @@ test('Real MySQL: staff invitations, departmental reviews, publication and stude
     delivered.set(recipient, new URLSearchParams(new URL(link).hash.slice(1)).get('staff-invite'));
     return Response.json({ id: 'test-email' });
   });
-  const inviteConfig = { RESEND_API_KEY: 'test-key', STAFF_INVITE_FROM: 'Test Campus <invites@example.test>', APP_FRONTEND_URL: 'https://campus.example.test' };
+  const inviteConfig = { STAFF_EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 'test-key', STAFF_INVITE_FROM: 'Test Campus <invites@example.test>', APP_FRONTEND_URL: 'https://campus.example.test' };
   const oldConfig = Object.fromEntries(Object.keys(inviteConfig).map(key => [key, process.env[key]]));
   t.after(() => {
     for (const [key, value] of Object.entries(oldConfig)) {
@@ -313,8 +313,35 @@ test('Real MySQL: staff invitations, departmental reviews, publication and stude
   assert.equal(roster.body.data[0].student_id, studentSignup.studentId);
   const checkInRoute = `/api/registrations/event/${published.id}/check-in`;
   const checkInBody = { studentUserId: signup.body.data.id };
+  const feedbackRoute = `/api/registrations/${published.id}/feedback`;
+  const feedback = { rating: 5, comments: 'The hands-on session was useful.' };
+  expectStatus(await request('POST', checkInRoute, checkInBody, student), 403);
+  expectStatus(await request('POST', checkInRoute, checkInBody, organizer.token), 409);
+  expectStatus(await request('POST', feedbackRoute, feedback, student), 403);
+  await pool.execute("UPDATE events SET event_date = CURDATE() - INTERVAL 1 DAY WHERE id = ?", [published.id]);
   const checkIns = await Promise.all([organizer.token, admin].map(token => request('POST', checkInRoute, checkInBody, token)));
   assert.deepEqual(checkIns.map(result => result.status).sort(), [200, 409]);
+  await pool.execute("UPDATE events SET event_date = CURDATE() + INTERVAL 1 DAY WHERE id = ?", [published.id]);
+  expectStatus(await request('POST', feedbackRoute, feedback, student), 409);
+  await pool.execute("UPDATE events SET event_date = CURDATE() - INTERVAL 1 DAY WHERE id = ?", [published.id]);
+  expectStatus(await request('POST', feedbackRoute, { rating: 6 }, student), 400);
+  expectStatus(await request('POST', feedbackRoute, feedback, student), 201);
+  expectStatus(await request('POST', feedbackRoute, { ...feedback, rating: 4 }, student), 201);
+  const myEvents = await request('GET', '/api/registrations/my', undefined, student);
+  expectStatus(myEvents, 200);
+  const registration = myEvents.body.data.find(item => item.id === published.id);
+  assert.equal(registration.attendance_status, 'present');
+  assert.equal(registration.feedback_open, true);
+  assert.deepEqual(registration.feedback, { ...feedback, rating: 4 });
+  const rosterRoute = `/api/registrations/event/${published.id}`;
+  expectStatus(await request('GET', rosterRoute, undefined, coordinator.token), 403);
+  expectStatus(await request('GET', rosterRoute, undefined, student), 403);
+  for (const token of [admin, organizer.token]) {
+    const report = await request('GET', rosterRoute, undefined, token);
+    expectStatus(report, 200);
+    assert.equal(report.body.data[0].attendance_status, 'present');
+    assert.deepEqual(report.body.feedback.map(({ id, ...entry }) => entry), [{ ...feedback, rating: 4 }]);
+  }
   expectStatus(await request('PATCH', `/api/auth/users/${organizer.user.id}`, { role: 'organizer', department: 'Computing', status: 'suspended' }, admin), 200);
   expectStatus(await request('GET', '/api/events', undefined, organizer.token), 401);
   const staffRoute = `/api/auth/users/${organizer.user.id}`;

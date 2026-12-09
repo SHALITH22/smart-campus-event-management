@@ -1,6 +1,9 @@
 const pool = require("../config/db");
 const { fail } = require("../utils/validation");
 
+const feedbackOpen = `(e.status IN ('published', 'completed') AND NOW() >=
+  COALESCE(TIMESTAMP(e.event_date, e.end_time), e.event_date + INTERVAL 1 DAY))`;
+
 async function register(studentId, eventId) {
   const connection = await pool.getConnection();
   try {
@@ -103,14 +106,20 @@ async function cancel(studentId, registrationId) {
 
 async function mine(studentId) {
   const [rows] = await pool.execute(
-    `SELECT e.*, r.id AS registration_id, r.registered_at, r.status AS registration_status, r.attendance_status 
+    `SELECT e.*, r.id AS registration_id, r.registered_at, r.status AS registration_status, r.attendance_status,
+            ${feedbackOpen} AS feedback_open, f.rating AS feedback_rating, f.comments AS feedback_comments
      FROM event_registrations r 
      JOIN events e ON e.id = r.event_id 
+     LEFT JOIN event_feedback f ON f.event_id = r.event_id AND f.student_id = r.student_id
      WHERE r.student_id = ? AND r.status = 'registered'
      ORDER BY e.event_date, e.start_time`,
     [studentId]
   );
-  return rows;
+  return rows.map(({ feedback_open, feedback_rating, feedback_comments, ...row }) => ({
+    ...row,
+    feedback_open: Boolean(feedback_open),
+    feedback: feedback_rating === null ? null : { rating: feedback_rating, comments: feedback_comments }
+  }));
 }
 
 async function forEvent(eventId) {
@@ -128,7 +137,10 @@ async function forEvent(eventId) {
 
 async function recordCheckIn(eventId, studentUserId, organizerId) {
   const [registrations] = await pool.execute(
-    "SELECT id, status, attendance_status FROM event_registrations WHERE event_id = ? AND student_id = ?",
+    `SELECT r.id, r.status, r.attendance_status, e.status AS event_status,
+            TIMESTAMP(e.event_date, COALESCE(e.start_time, '00:00:00')) <= NOW() AS started
+     FROM event_registrations r JOIN events e ON e.id = r.event_id
+     WHERE r.event_id = ? AND r.student_id = ?`,
     [eventId, studentUserId]
   );
   const reg = registrations[0];
@@ -138,10 +150,16 @@ async function recordCheckIn(eventId, studentUserId, organizerId) {
   if (reg.attendance_status === "present") {
     fail("Student is already checked in", 409);
   }
+  if (!reg.started || !["published", "completed"].includes(reg.event_status)) {
+    fail("Check-in opens when the published event starts", 409);
+  }
 
   const [result] = await pool.execute(
-    `UPDATE event_registrations SET attendance_status = 'present', checked_in_at = NOW(), checked_in_by = ?
-     WHERE id = ? AND status = 'registered' AND NOT (attendance_status <=> 'present')`,
+    `UPDATE event_registrations r JOIN events e ON e.id = r.event_id
+     SET r.attendance_status = 'present', r.checked_in_at = NOW(), r.checked_in_by = ?
+     WHERE r.id = ? AND r.status = 'registered' AND r.attendance_status <> 'present'
+       AND e.status IN ('published', 'completed')
+       AND TIMESTAMP(e.event_date, COALESCE(e.start_time, '00:00:00')) <= NOW()`,
     [organizerId, reg.id]
   );
   if (!result.affectedRows) fail("The registration has already been checked in or is no longer active", 409);
@@ -150,14 +168,16 @@ async function recordCheckIn(eventId, studentUserId, organizerId) {
 }
 
 async function addFeedback(studentId, eventId, rating, comments) {
-  // Check if student attended
-  const [registrations] = await pool.execute(
-    "SELECT attendance_status FROM event_registrations WHERE student_id = ? AND event_id = ?",
+  const [[registration]] = await pool.execute(
+    `SELECT r.attendance_status, ${feedbackOpen} AS feedback_open
+     FROM event_registrations r JOIN events e ON e.id = r.event_id
+     WHERE r.student_id = ? AND r.event_id = ? AND r.status = 'registered'`,
     [studentId, eventId]
   );
-  if (!registrations.length || registrations[0].attendance_status !== "present") {
+  if (registration?.attendance_status !== "present") {
     fail("Only attendees who attended the event can submit feedback", 403);
   }
+  if (!registration.feedback_open) fail("Feedback opens after the event ends", 409);
 
   const [result] = await pool.execute(
     "INSERT INTO event_feedback (event_id, student_id, rating, comments) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE rating = VALUES(rating), comments = VALUES(comments)",
@@ -166,4 +186,12 @@ async function addFeedback(studentId, eventId, rating, comments) {
   return { id: result.insertId, eventId, studentId, rating, comments };
 }
 
-module.exports = { register, cancel, mine, forEvent, recordCheckIn, addFeedback };
+async function feedbackForEvent(eventId) {
+  const [rows] = await pool.execute(
+    "SELECT id, rating, comments FROM event_feedback WHERE event_id = ? ORDER BY id DESC",
+    [eventId]
+  );
+  return rows;
+}
+
+module.exports = { register, cancel, mine, forEvent, recordCheckIn, addFeedback, feedbackForEvent };

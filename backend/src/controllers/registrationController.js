@@ -29,7 +29,8 @@ async function forEvent(req, res) {
     validate.fail("You can only view attendee rosters for your own events", 403);
   }
 
-  res.json({ success: true, message: "Registered students retrieved successfully", data: await registrations.forEvent(id) });
+  const [data, feedback] = await Promise.all([registrations.forEvent(id), registrations.feedbackForEvent(id)]);
+  res.json({ success: true, message: "Registered students retrieved successfully", data, feedback });
 }
 
 async function checkIn(req, res) {
