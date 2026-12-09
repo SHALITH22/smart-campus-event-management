@@ -13,6 +13,7 @@ export default function StaffAccess({ token }: { token: string }) {
   const [loadError, setLoadError] = useState('')
   const [revision, setRevision] = useState(0)
   const [editing, setEditing] = useState<User | 'new' | null>(null)
+  const [deleting, setDeleting] = useState<User | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState<{ message: string; error?: boolean } | null>(null)
@@ -79,6 +80,22 @@ export default function StaffAccess({ token }: { token: string }) {
     }
   }
 
+  async function deleteStaff() {
+    if (!deleting) return
+    setBusy(true)
+    setError('')
+    try {
+      const result = await api<Result<null>>(`/auth/users/${deleting.id}`, { token, method: 'DELETE' })
+      setStaff(previous => previous.filter(user => user.id !== deleting.id))
+      setDeleting(null)
+      setNotice({ message: result.message })
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'The staff account could not be deleted.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const existing = editing && editing !== 'new' ? editing : null
 
   return <section className="events-section" aria-label="Staff accounts">
@@ -99,9 +116,21 @@ export default function StaffAccess({ token }: { token: string }) {
           <td><div className="table-actions">
             {user.status === 'active' && (!user.staffVerified || user.mustChangePassword) ? <button className="button secondary" disabled={busy} onClick={() => sendSetupLink(user)}>{user.invitationStatus ? 'Resend invite' : 'Send invite'}</button> : null}
             <button className="icon-button" disabled={busy} onClick={() => openEditor(user)} aria-label={`Edit staff access for ${user.name}`}><Icon name="edit" size={18}/></button>
+            <button className="icon-button" disabled={busy} onClick={() => { setError(''); setNotice(null); setDeleting(user) }} aria-label={`Delete staff account for ${user.name}`}><Icon name="trash" size={18}/></button>
           </div></td>
         </tr>)}</tbody>
       </table></div> : <div className="empty-state"><h3>No staff accounts yet</h3><p>Add an organizer and a coordinator for a department to get started.</p></div>}
+    {deleting ? <Modal title="DELETE STAFF ACCOUNT" onClose={() => { if (!busy) setDeleting(null) }}>
+      <div className="delete-dialog">
+        <h2>Delete staff account?</h2>
+        <p><b>{deleting.name}</b> ({deleting.email}) will lose access permanently.</p>
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
+        <div className="form-actions">
+          <button className="button secondary" disabled={busy} onClick={() => setDeleting(null)}>Cancel</button>
+          <button className="button danger" disabled={busy} onClick={deleteStaff}>{busy ? 'Deleting…' : 'Delete account'}</button>
+        </div>
+      </div>
+    </Modal> : null}
     {editing ? <Modal title={existing ? 'EDIT STAFF ACCESS' : 'ADD STAFF MEMBER'} onClose={() => { if (!busy) setEditing(null) }}>
       <form className="event-form" onSubmit={save}>
         {existing ? <><h2>{existing.name}</h2><p className="muted">{existing.email}</p></> : <>

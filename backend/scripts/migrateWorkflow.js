@@ -22,6 +22,24 @@ async function migrate(connection) {
     }
     if (changes.length) await connection.query(`ALTER TABLE \`${table}\` ${changes.join(", ")}`);
   }
+  const [[creatorKey]] = await connection.query(
+    `SELECT DELETE_RULE, @@SESSION.foreign_key_checks AS checks_enabled
+     FROM information_schema.REFERENTIAL_CONSTRAINTS
+     WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'events' AND CONSTRAINT_NAME = 'fk_events_creator'`
+  );
+  if (creatorKey && creatorKey.DELETE_RULE !== "SET NULL") {
+    // MySQL requires session checks off to replace a foreign key in one in-place ALTER.
+    await connection.query("SET SESSION foreign_key_checks = 0");
+    try {
+      await connection.query(`ALTER TABLE events
+        ALGORITHM=INPLACE,
+        DROP FOREIGN KEY fk_events_creator,
+        MODIFY COLUMN created_by INT NULL,
+        ADD CONSTRAINT fk_events_creator_nullable FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL`);
+    } finally {
+      await connection.query("SET SESSION foreign_key_checks = ?", [creatorKey.checks_enabled]);
+    }
+  }
   const newTables = schema.slice(schema.indexOf("CREATE TABLE IF NOT EXISTS event_feedback"));
   for (const statement of newTables.split(";").map(sql => sql.trim()).filter(Boolean)) {
     await connection.query(statement);

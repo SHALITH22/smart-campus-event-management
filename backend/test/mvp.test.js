@@ -71,6 +71,9 @@ test('Health, authentication, role authorization and invalid JSON', async t => {
   expectStatus(await request('POST', '/api/events', {}, signed('admin')), 403);
   expectStatus(await request('POST', '/api/auth/users', {}, signed('student')), 403);
   expectStatus(await request('POST', '/api/auth/users/1/invite', {}, signed('student')), 403);
+  expectStatus(await request('DELETE', '/api/auth/users/1'), 401);
+  expectStatus(await request('DELETE', '/api/auth/users/1', undefined, signed('student')), 403);
+  expectStatus(await request('DELETE', '/api/auth/users/invalid', undefined, signed('admin')), 400);
   expectStatus(await request('POST', '/api/auth/staff-invitations/accept', { token: 'bad' }), 410);
   expectStatus(await request('GET', '/api/registrations/event/1', undefined, signed('student')), 403);
   expectStatus(await request('POST', '/api/registrations/1', undefined, signed('admin')), 403);
@@ -260,6 +263,13 @@ test('Real MySQL: staff invitations, departmental reviews, publication and stude
     expectStatus(await request('PATCH', `/api/auth/users/${retryId}`, { role: 'organizer', department: 'Computing', status }, admin), 200);
   }
   expectStatus(await accept(revoked), 410);
+  expectStatus(await request('POST', `/api/auth/users/${retryId}/invite`, undefined, admin), 200);
+  const unusedLink = delivered.get('retry@example.com');
+  expectStatus(await request('DELETE', `/api/auth/users/${retryId}`, undefined, admin), 200);
+  expectStatus(await accept(unusedLink), 410);
+  const pendingStaff = await request('GET', '/api/auth/users', undefined, admin);
+  expectStatus(pendingStaff, 200);
+  assert.equal(pendingStaff.body.data.some(user => user.id === retryId), false);
 
   const organizer = await provision('organizer', 'Computing', 'organizer@example.com');
   const coordinator = await provision('coordinator', 'computing', 'reviewer@example.com');
@@ -305,4 +315,17 @@ test('Real MySQL: staff invitations, departmental reviews, publication and stude
   assert.deepEqual(checkIns.map(result => result.status).sort(), [200, 409]);
   expectStatus(await request('PATCH', `/api/auth/users/${organizer.user.id}`, { role: 'organizer', department: 'Computing', status: 'suspended' }, admin), 200);
   expectStatus(await request('GET', '/api/events', undefined, organizer.token), 401);
+  const staffRoute = `/api/auth/users/${organizer.user.id}`;
+  expectStatus(await request('DELETE', `/api/auth/users/${signup.body.data.id}`, undefined, admin), 404);
+  expectStatus(await request('DELETE', staffRoute, undefined, admin), 200);
+  expectStatus(await request('DELETE', staffRoute, undefined, admin), 404);
+  expectStatus(await request('POST', '/api/auth/login', { email: organizer.user.email, password }), 401);
+  const remaining = await request('GET', '/api/auth/users', undefined, admin);
+  assert.equal(remaining.body.data.some(user => user.id === organizer.user.id), false);
+  const preserved = await request('GET', `/api/events/${published.id}`, undefined, student);
+  expectStatus(preserved, 200);
+  assert.equal(preserved.body.data.created_by, null);
+  const registrations = await request('GET', `/api/registrations/event/${published.id}`, undefined, admin);
+  expectStatus(registrations, 200);
+  assert.equal(registrations.body.data[0].student_id, studentSignup.studentId);
 });

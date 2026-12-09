@@ -34,10 +34,10 @@ CREATE TABLE IF NOT EXISTS events (
   approved_by INT NULL,
   approved_at DATETIME NULL,
   rejection_reason TEXT NULL,
-  created_by INT NOT NULL,
+  created_by INT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  CONSTRAINT fk_events_creator FOREIGN KEY (created_by) REFERENCES users(id),
+  CONSTRAINT fk_events_creator_nullable FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
   INDEX idx_events_date (event_date),
   INDEX idx_events_category (category)
 ) ENGINE=InnoDB;

@@ -84,6 +84,12 @@ async function updateStaff(req, res) {
   });
 }
 
+async function deleteStaff(req, res) {
+  const id = validate.id(req.params.id);
+  if (!(await users.deleteStaff(id))) validate.fail("Staff account not found", 404);
+  res.json({ success: true, message: "Staff account deleted", data: null });
+}
+
 async function resendStaffLink(req, res) {
   const id = validate.id(req.params.id);
   await sendStaffLink(res, tokenHash => invitations.renew(id, tokenHash), 200);
@@ -110,4 +116,4 @@ async function changePassword(req, res) {
   res.set("Cache-Control", "no-store").json(session(updated));
 }
 
-module.exports = { register, login, listStaff, createStaff, updateStaff, resendStaffLink, acceptStaffLink, changePassword };
+module.exports = { register, login, listStaff, createStaff, updateStaff, deleteStaff, resendStaffLink, acceptStaffLink, changePassword };

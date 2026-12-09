@@ -19,7 +19,7 @@ export type CampusEvent = {
   status?: 'draft' | 'pending_approval' | 'approved' | 'rejected' | 'revision_requested' | 'published' | 'cancelled' | 'completed';
   rejection_reason?: string | null;
   approved_by?: number | null;
-  created_by: number; 
+  created_by: number | null;
   registered_at?: string; 
   registration_id?: number;
   attendance_status?: 'pending' | 'present' | 'absent';

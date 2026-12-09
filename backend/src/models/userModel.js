@@ -51,6 +51,14 @@ async function updateStaff(id, { role, department, status, password = null }, co
   return result.affectedRows ? findById(id, connection) : null;
 }
 
+async function deleteStaff(id) {
+  const [result] = await pool.execute(
+    "DELETE FROM users WHERE id = ? AND role IN ('organizer', 'coordinator')",
+    [id]
+  );
+  return result.affectedRows > 0;
+}
+
 async function completePasswordSetup(id, version, password) {
   const [result] = await pool.execute(
     `UPDATE users SET password = ?, must_change_password = 0, credential_version = credential_version + 1
@@ -78,4 +86,4 @@ function safe(user) {
   };
 }
 
-module.exports = { isStaffRole, findByEmail, findById, create, listStaff, findStaff, updateStaff, completePasswordSetup, safe };
+module.exports = { isStaffRole, findByEmail, findById, create, listStaff, findStaff, updateStaff, deleteStaff, completePasswordSetup, safe };
