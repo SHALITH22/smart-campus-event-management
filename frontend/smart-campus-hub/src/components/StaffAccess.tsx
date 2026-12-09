@@ -133,12 +133,14 @@ export default function StaffAccess({ token }: { token: string }) {
     </Modal> : null}
     {editing ? <Modal title={existing ? 'EDIT STAFF ACCESS' : 'ADD STAFF MEMBER'} onClose={() => { if (!busy) setEditing(null) }}>
       <form className="event-form" onSubmit={save}>
-        {existing ? <><h2>{existing.name}</h2><p className="muted">{existing.email}</p></> : <>
+        {existing ? <><h2>{existing.name}</h2><p className="muted">{existing.email}</p></> : <div className="form-row">
           <label>Full name<input name="name" autoComplete="name" maxLength={100} required/></label>
           <label>Work email<input name="email" type="email" autoComplete="email" maxLength={150} required/></label>
-        </>}
-        <label>Role<select name="role" aria-label="Role" defaultValue={existing?.role || 'organizer'}><option value="organizer">Event Organizer</option><option value="coordinator">Department Coordinator</option></select></label>
-        <label>Department<input name="department" list="staff-departments" maxLength={100} defaultValue={existing?.department || ''} required/></label>
+        </div>}
+        <div className="form-row">
+          <label>Role<select name="role" aria-label="Role" defaultValue={existing?.role || 'organizer'}><option value="organizer">Event Organizer</option><option value="coordinator">Department Coordinator</option></select></label>
+          <label>Department<input name="department" list="staff-departments" maxLength={100} defaultValue={existing?.department || ''} required/></label>
+        </div>
         <datalist id="staff-departments">{[...new Set(staff.map(user => user.department).filter(Boolean))].map(department => <option key={department} value={department || ''}/>)}</datalist>
         {existing ? <>
           <label>Account access<select name="status" aria-label="Account access" defaultValue={existing.status || 'active'}><option value="active">Allowed</option><option value="suspended">Suspended</option></select></label>

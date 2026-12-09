@@ -103,7 +103,7 @@ async function reviewProposal(req, res) {
   const id = validate.id(req.params.id);
   const decision = req.body?.decision;
   if (!["approved", "rejected", "revision_requested"].includes(decision)) validate.fail("Choose a valid review decision");
-  const reason = validate.text(req.body?.reason, "Decision reason", 1000, true);
+  const reason = validate.text(req.body?.reason, "Decision reason", 1000, decision !== "approved");
   const updated = await events.withScheduleLock(async connection => {
     const event = await findEvent(id, connection);
     if (!sameDepartment(req.user, event)) validate.fail("You can only review proposals for your department", 403);

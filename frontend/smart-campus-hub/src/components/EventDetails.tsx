@@ -30,6 +30,8 @@ export default function EventDetails({ event, session, registered, onRegister, o
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
+  const [decision, setDecision] = useState<ReviewDecision | ''>('')
+  const requiresReason = decision === 'revision_requested' || decision === 'rejected'
   const closed = registrationClosed(event)
 
   useEffect(() => {
@@ -80,9 +82,11 @@ export default function EventDetails({ event, session, registered, onRegister, o
       <div><Icon name="pin"/><span><small>WHERE</small>{event.location || 'Location to be announced'}</span></div>
       <div><Icon name="users"/><span><small>CAPACITY</small>{event.capacity === null ? 'No seat limit' : `${event.capacity} places`}</span></div>
     </div>
-    {event.registration_deadline ? <p className="deadline-note">Registration closes {dateLabel(event.registration_deadline)} at {timeLabel(event.registration_deadline.slice(11))} · Sri Lanka time</p> : null}
-    {event.department || event.target_year ? <p className="deadline-note">{[event.department, event.target_year ? `Year ${event.target_year}` : null].filter(Boolean).join(' · ')}</p> : null}
-    {user.role !== 'student' ? <p className="deadline-note"><strong>{eventStatus(event)}</strong>{event.rejection_reason ? ` · ${event.rejection_reason}` : ''}</p> : null}
+    {event.registration_deadline || event.department || event.target_year || user.role !== 'student' ? <div className="detail-notes">
+      {event.registration_deadline ? <p className="deadline-note">Registration closes {dateLabel(event.registration_deadline)} at {timeLabel(event.registration_deadline.slice(11))} · Sri Lanka time</p> : null}
+      {event.department || event.target_year ? <p className="deadline-note">{[event.department, event.target_year ? `Year ${event.target_year}` : null].filter(Boolean).join(' · ')}</p> : null}
+      {user.role !== 'student' ? <p className="deadline-note"><strong>{eventStatus(event)}</strong>{event.rejection_reason ? ` · ${event.rejection_reason}` : ''}</p> : null}
+    </div> : null}
     {error ? <p className="form-error" role="alert">{error}</p> : null}
     {user.role === 'student' ? <div className="detail-cta">
       <button className={`button ${registered ? 'registered-button' : 'primary'}`} disabled={busy || registered || closed || event.capacity === 0} onClick={() => run(onRegister)}>
@@ -98,13 +102,15 @@ export default function EventDetails({ event, session, registered, onRegister, o
     {canReview ? <form className="proposal-review" onSubmit={review}>
       <h3>Review proposal</h3>
       {conflict ? <p className="form-error" role="status">This venue is already booked at that time. You can request a schedule change.</p> : null}
-      <label>Decision<select name="decision" aria-label="Decision" defaultValue="" required>
-        <option value="" disabled>Choose a decision</option>
-        <option value="approved">Approve and publish</option>
-        <option value="revision_requested">Request changes</option>
-        <option value="rejected">Reject</option>
-      </select></label>
-      <label>Reason<textarea name="reason" required maxLength={1000} rows={3}/></label>
+      <div className="review-fields">
+        <label>Decision<select name="decision" aria-label="Decision" value={decision} onChange={event => setDecision(event.currentTarget.value as ReviewDecision)} required>
+          <option value="" disabled>Choose a decision</option>
+          <option value="approved">Approve and publish</option>
+          <option value="revision_requested">Request changes</option>
+          <option value="rejected">Reject</option>
+        </select></label>
+        {requiresReason ? <label>Reason<textarea name="reason" required maxLength={1000} rows={3}/></label> : null}
+      </div>
       <button className="button primary" disabled={busy}>{busy ? 'Saving…' : 'Save decision'}</button>
     </form> : null}
     {showRoster ? <div className="attendees">

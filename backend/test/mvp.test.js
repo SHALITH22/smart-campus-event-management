@@ -287,11 +287,13 @@ test('Real MySQL: staff invitations, departmental reviews, publication and stude
   const otherQueue = await request('GET', '/api/events?department=Computing', undefined, other.token);
   assert.equal(otherQueue.body.data.length, 0);
   expectStatus(await request('GET', route, undefined, other.token), 404);
-  const review = { decision: 'approved', reason: 'Schedule confirmed' };
+  const review = { decision: 'approved' };
   expectStatus(await request('PATCH', route + '/review', review, other.token), 403);
   expectStatus(await request('PATCH', route + '/review', review, admin), 403);
   expectStatus(await request('PUT', route, { title: 'Changed after submission' }, organizer.token), 409);
-  expectStatus(await request('PATCH', route + '/review', { decision: 'approved' }, coordinator.token), 400);
+  for (const decision of ['revision_requested', 'rejected']) {
+    expectStatus(await request('PATCH', route + '/review', { decision }, coordinator.token), 400);
+  }
   expectStatus(await request('PATCH', route + '/review', { decision: 'revision_requested', reason: 'Clarify the title' }, coordinator.token), 200);
   expectStatus(await request('PUT', route, { title: 'Python for Beginners' }, organizer.token), 200);
   expectStatus(await request('PATCH', route + '/submit', undefined, organizer.token), 200);
