@@ -8,6 +8,7 @@ import ThemeToggle from './ThemeToggle'
 export default function AuthPage({ onLogin, setupSession, onSignOut, invitation, onLeaveInvitation }: { onLogin: (session: Session) => void; setupSession?: Session; onSignOut?: () => void; invitation?: string; onLeaveInvitation?: (message?: string) => void }) {
   const [signup, setSignup] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -84,8 +85,14 @@ export default function AuthPage({ onLogin, setupSession, onSignOut, invitation,
         <h2>Set your password</h2>
         <p className="muted">{setupSession ? `Choose a private password for ${setupSession.user.email}.` : 'Choose a password for your DBIT staff account.'}</p>
         <form onSubmit={submit}>
-          <label>New password<input name="password" type="password" autoComplete="new-password" minLength={12} required/></label>
-          <label>Confirm password<input name="confirmPassword" type="password" autoComplete="new-password" minLength={12} required/></label>
+          <label>New password<span className="password-field">
+            <input name="password" aria-label="New password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={12} required/>
+            <button className="icon-button" type="button" aria-label={showPassword ? 'Hide new password' : 'Show new password'} onClick={() => setShowPassword(visible => !visible)}><Icon name={showPassword ? 'eyeOff' : 'eye'}/></button>
+          </span></label>
+          <label>Confirm password<span className="password-field">
+            <input name="confirmPassword" aria-label="Confirm password" type={showConfirmPassword ? 'text' : 'password'} autoComplete="new-password" minLength={12} required/>
+            <button className="icon-button" type="button" aria-label={showConfirmPassword ? 'Hide confirmation password' : 'Show confirmation password'} onClick={() => setShowConfirmPassword(visible => !visible)}><Icon name={showConfirmPassword ? 'eyeOff' : 'eye'}/></button>
+          </span></label>
           {error ? <p className="form-error" role="alert">{error}</p> : null}
           <button className="button primary auth-submit" disabled={busy}>{busy ? 'Saving…' : 'Set password'}<Icon name="arrow"/></button>
           <button type="button" className="text-button" onClick={() => invitation !== undefined ? onLeaveInvitation?.() : onSignOut?.()} disabled={busy}>{invitation !== undefined ? 'Back to sign in' : 'Sign out'}</button>
