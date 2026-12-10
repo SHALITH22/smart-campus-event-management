@@ -1,6 +1,6 @@
 # Smart Campus Event Management System
 
-A web application planned for Don Bosco Info Tech (DBIT), developed by OUSL Group 66 for EEI4189
+A web application planned for Don Bosco Info Tech (DBIT), developed by OUSL Group 66 for EEI4189.
 
 ## Current starting stage
 
