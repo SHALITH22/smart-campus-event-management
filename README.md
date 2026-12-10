@@ -106,4 +106,4 @@ npm --prefix frontend/smart-campus-hub run build
 
 The root `.gitignore` excludes dependency folders, generated builds, caches, logs, local environment files, and editor files throughout the repository. `.env.example` files and npm lockfiles stay visible to Git and should be committed. Each teammate installs dependencies with `npm ci`.
 
-Source/configuration changes will remain visible in VS Code until you commit them. Do not commit `node_modules`, `dist`, or `.env`. No business features or deployment are included in this starting stage.
+Source/configuration changes will remain visible in VS Code until you commit them. Do not commit `node_modules`, `dist`, or `.env`. No business features or deployment are included in this starting stage...
